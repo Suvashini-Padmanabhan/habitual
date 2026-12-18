@@ -8,7 +8,7 @@ COPY . .
 RUN npm run build
 
 # ---- runtime stage: static files served by unprivileged nginx ----
-FROM nginxinc/nginx-unprivileged:1.27-alpine
+FROM nginxinc/nginx-unprivileged:1.31-alpine
 # Where /api/* is proxied to. Override at run time for other deployments.
 ENV API_UPSTREAM=http://backend:8000
 COPY nginx.conf.template /etc/nginx/templates/default.conf.template
