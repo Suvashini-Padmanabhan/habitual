@@ -63,9 +63,7 @@ def increment_log(habit_id: str, day: date, body: LogIncrement, db: DbSession):
 @router.post("/{habit_id}/slips", response_model=SlipOut, status_code=status.HTTP_201_CREATED)
 def add_slip(habit_id: str, body: SlipIn, db: DbSession):
     slip = tracking.add_slip(db, habit_id, body.date, body.trigger, body.reason)
-    return SlipOut(
-        id=slip.id, habit_id=habit_id, date=slip.date, trigger=slip.trigger, reason=slip.reason
-    )
+    return SlipOut(id=slip.id, habit_id=habit_id, date=slip.date, trigger=slip.trigger, reason=slip.reason)
 
 
 @router.delete("/{habit_id}/slips/latest", status_code=status.HTTP_204_NO_CONTENT)

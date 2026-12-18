@@ -110,7 +110,9 @@ def test_other_slip_needs_a_reason(client, make_habit):
     base = f"/api/habits/{habit['id']}"
     r = client.post(f"{base}/slips", json={"date": TODAY, "trigger": "Other"})
     assert r.status_code == 422
-    r = client.post(f"{base}/slips", json={"date": TODAY, "trigger": "Other", "reason": "  Friend's wedding  "})
+    r = client.post(
+        f"{base}/slips", json={"date": TODAY, "trigger": "Other", "reason": "  Friend's wedding  "}
+    )
     assert r.status_code == 201
     assert r.json()["reason"] == "Friend's wedding"
     assert client.post(f"{base}/slips", json={"date": TODAY, "trigger": "Stress"}).json()["reason"] == ""
