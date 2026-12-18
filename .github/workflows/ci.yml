@@ -1,0 +1,108 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12", "3.13"]
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: habitual
+          POSTGRES_PASSWORD: habitual
+          POSTGRES_DB: habitual_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U habitual -d habitual_test"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql://habitual:habitual@localhost:5432/habitual_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+      - run: pip install -r requirements-dev.txt
+      - name: Lint
+        run: |
+          ruff check .
+          ruff format --check .
+      - name: Tests on SQLite
+        run: pytest
+      - name: Tests on PostgreSQL (with coverage)
+        run: pytest --cov=app --cov-report=term-missing --cov-fail-under=90
+      - name: Migrations apply cleanly and match the models
+        env:
+          DATABASE_URL: postgresql://habitual:habitual@localhost:5432/habitual_test
+        run: |
+          python - <<'PY'
+          from sqlalchemy import text
+          from app.db.base import Base
+          from app.db.session import build_engine
+          from app.core.config import get_settings
+          e = build_engine(get_settings().database_url)
+          Base.metadata.drop_all(e)
+          with e.begin() as c:
+              c.execute(text("DROP TABLE IF EXISTS alembic_version"))
+          PY
+          alembic upgrade head
+          alembic check
+
+  frontend:
+    name: Frontend
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+
+  docker:
+    name: Docker images and smoke test
+    runs-on: ubuntu-latest
+    needs: [backend, frontend]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build and start the full stack
+        run: docker compose up -d --build --wait --wait-timeout 180
+      - name: Smoke test through the nginx proxy
+        run: |
+          curl -fsS http://localhost:8080/api/health
+          curl -fsS http://localhost:8080/ | grep -q '<div id="root">'
+          curl -fsS -X POST "http://localhost:8080/api/demo?today=$(date +%F)" | grep -q habits
+          curl -fsS "http://localhost:8080/api/insights?today=$(date +%F)" | grep -q best_streak
+      - name: Show logs on failure
+        if: failure()
+        run: docker compose logs --no-color
+      - run: docker compose down -v

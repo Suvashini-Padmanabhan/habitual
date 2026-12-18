@@ -1,0 +1,43 @@
+name: habitual
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-habitual}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-habitual}
+      POSTGRES_DB: ${POSTGRES_DB:-habitual}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:5432:5432" # local tools only; never exposed on other interfaces
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    environment:
+      ENV: production
+      DATABASE_URL: postgresql://${POSTGRES_USER:-habitual}:${POSTGRES_PASSWORD:-habitual}@db:5432/${POSTGRES_DB:-habitual}
+      CORS_ORIGINS: http://localhost:${WEB_PORT:-8080}
+      ENABLE_DEMO: ${ENABLE_DEMO:-true}
+    depends_on:
+      db:
+        condition: service_healthy
+
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    ports:
+      - "${WEB_PORT:-8080}:8080"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  pgdata:
