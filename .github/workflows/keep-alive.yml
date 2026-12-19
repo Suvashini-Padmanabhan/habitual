@@ -1,0 +1,17 @@
+name: Keep API awake
+
+# The free hosting tier sleeps after ~15 minutes idle. A light ping every 10 minutes keeps it warm.
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Ping the API health endpoint
+        run: curl --fail --silent --show-error --retry 3 --retry-delay 20 --max-time 90 https://habitual-api-23j2.onrender.com/api/health
